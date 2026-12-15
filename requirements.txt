@@ -1,0 +1,5 @@
+fastapi
+uvicorn
+watchfiles
+httpx2
+pytest-cov
