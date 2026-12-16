@@ -1,6 +1,6 @@
 import pytest
 from fastapi.testclient import TestClient
-from app import app,assets#从 app.py 文件导入 FastAPI 应用对象 app
+from app import app,assets,update_asset#从 app.py 文件导入 FastAPI 应用对象 app
 
 client = TestClient(app) #创建测试客户端括号里面填写要测试的对象
 
@@ -63,3 +63,42 @@ def test_get_assets():
  'id': 1,
  'ip': '192.168.1.10',
  'os': 'Ubuntu 22.04'}
+
+def test_update_assets():
+    create_response = client.post("/assets",json = {"hostname": "web-01",
+            "ip": "192.168.1.10",
+            "os": "Ubuntu 22.04",})
+    created_response = create_response.json()
+    response = client.patch(f"assets/{created_response['id']}",json={"environment": "prod",})
+    assert response.status_code == 200
+    assert response.json()== {
+        "id": 1,
+        "hostname": "web-01",
+        "ip": "192.168.1.10",
+        "os": "Ubuntu 22.04",
+        "environment": "prod",
+    }
+
+def test_update_asset_update():
+    response = client.patch("assets/999",json={"hostname": "web-01",})
+    assert response.status_code == 404
+    assert response.json() == {"detail": "asset not found"}
+
+def test_delete_assets():
+    create_response = client.post("/assets",json = {"hostname": "web-01","ip":"192.168.10.1","os": "Ubuntu 22.04"})
+    assert create_response.status_code == 201
+    created_response = create_response.json()
+    response = client.delete(f"/assets/{created_response['id']}")
+    assert response.status_code == 204
+    assert response.content == b""
+    detail_response = client.get(f"/assets/{created_response['id']}")
+    assert detail_response.status_code == 404
+
+def test_delete_asset_empty():
+    response = client.delete(f"/assets/999")
+    assert response.status_code == 404
+    assert response.json() == {"detail": "asset not found"}
+
+
+
+

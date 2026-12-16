@@ -53,3 +53,35 @@ async def get_asset(asset_id:int):
         if asset.id == asset_id:
             return asset
     raise HTTPException(status_code=404, detail="asset not found")
+
+class AssetUpdate(BaseModel):
+    hostname :str|None = Field(default=None,min_length=1,max_length=100)
+    ip: IPv4Address|None=None
+    os: str|None = Field(default=None,min_length=1,max_length=100)
+    environment: Literal["dev","prod","test"] |None = None
+
+@app.patch("/assets/{asset_id}",response_model=AssetResponse)
+async def update_asset(asset_id:int,update:AssetUpdate ):
+    for i,asset in enumerate(assets):
+        if asset.id == asset_id:
+            update_asset = update.model_dump( #这个写法是自带的
+                exclude_unset=True, #这一条只保留用户更新的信息
+                exclude_none=True, #这一条排除值为None的字段
+            )
+            updated_asset = asset.model_copy(
+                update = update_asset,
+            ) #这里先更新对饮的信息
+            assets[i] = updated_asset #然后把原本的数据换成更新后的数据
+            return updated_asset
+    raise HTTPException(status_code=404, detail="asset not found")
+
+@app.delete("/assets/{asset_id}",status_code=204)
+async def delete_asset(asset_id:int):
+    for i,asset in enumerate(assets):
+        if asset.id == asset_id:
+            assets.pop(i)
+            return
+    raise HTTPException(status_code=404, detail="asset not found")
+
+
+
