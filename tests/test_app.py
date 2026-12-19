@@ -1,22 +1,23 @@
 import pytest
 from fastapi.testclient import TestClient
-from app import app,assets,update_asset#从 app.py 文件导入 FastAPI 应用对象 app
+import app as app_model
 
-client = TestClient(app) #创建测试客户端括号里面填写要测试的对象
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    db_path = tmp_path / 'test.db'
+    monkeypatch.setattr(app_model, 'db_path', db_path) #临时把原本app里面的db_path替换成这里的db_path
+    with TestClient(app_model.app) as client:
+        yield client
 
-@pytest.fixture(autouse=True)
-def clear_assets():
-    assets.clear()
-    yield
-    #yield 是测试准备和测试清理之间的分界点，同时它会暂停 fixture，等测试执行完成后再恢复
-    #这个装饰器起到一个自动清理的作用因为设置了autouse
 
-def test_health_returns_ok():
+
+
+def test_health_returns_ok(client):
     response = client.get("/health") #这一步模拟发送GET /health
     assert response.status_code == 200 #验证返回的状态码
     assert response.json() == {"status": "ok"} #验证相应的json内容是正确的
 
-def test_create_returns_created_asset():
+def test_create_returns_created_asset(client):
     response = client.post("/assets", json={"hostname": "web-01",
             "ip": "192.168.1.10",
             "os": "Ubuntu 22.04",})
@@ -27,12 +28,12 @@ def test_create_returns_created_asset():
         "os": "Ubuntu 22.04",
         "environment": "dev",}
 
-def test_list_assets_empty():
+def test_list_assets_empty(client):
     response = client.get("/assets")
     assert response.status_code == 200
     assert response.json() == []
 
-def test_list_assets():
+def test_list_assets(client):
     client.post("/assets",json = {
             "hostname": "web-01",
             "ip": "192.168.1.10",
@@ -46,12 +47,12 @@ def test_list_assets():
   'ip': '192.168.1.10',
   'os': 'Ubuntu 22.04'}]
 
-def test_get_assets_empty():
+def test_get_assets_empty(client):
     response = client.get("/assets/999")
     assert response.status_code == 404
     assert response.json() == {"detail": "asset not found"}
 
-def test_get_assets():
+def test_get_assets(client):
     create_response = client.post("/assets",json = {"hostname": "web-01",
             "ip": "192.168.1.10",
             "os": "Ubuntu 22.04",})
@@ -64,7 +65,7 @@ def test_get_assets():
  'ip': '192.168.1.10',
  'os': 'Ubuntu 22.04'}
 
-def test_update_assets():
+def test_update_assets(client):
     create_response = client.post("/assets",json = {"hostname": "web-01",
             "ip": "192.168.1.10",
             "os": "Ubuntu 22.04",})
@@ -79,12 +80,12 @@ def test_update_assets():
         "environment": "prod",
     }
 
-def test_update_asset_update():
+def test_update_asset_update(client):
     response = client.patch("assets/999",json={"hostname": "web-01",})
     assert response.status_code == 404
     assert response.json() == {"detail": "asset not found"}
 
-def test_delete_assets():
+def test_delete_assets(client):
     create_response = client.post("/assets",json = {"hostname": "web-01","ip":"192.168.10.1","os": "Ubuntu 22.04"})
     assert create_response.status_code == 201
     created_response = create_response.json()
@@ -94,7 +95,7 @@ def test_delete_assets():
     detail_response = client.get(f"/assets/{created_response['id']}")
     assert detail_response.status_code == 404
 
-def test_delete_asset_empty():
+def test_delete_asset_empty(client):
     response = client.delete(f"/assets/999")
     assert response.status_code == 404
     assert response.json() == {"detail": "asset not found"}
