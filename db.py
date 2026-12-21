@@ -62,4 +62,10 @@ def update_asset(connection,asset_id,updates):
         return None
     return fetch_asset(connection,asset_id)
 
+def check_database(connection):
+    cursor = connection.execute("""
+    select 1  as number""")
+    row = cursor.fetchone()
+    return row is not None and row[0] == 1
+
 

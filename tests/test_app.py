@@ -1,6 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 import app as app_model
+from fastapi import HTTPException
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
@@ -99,6 +100,25 @@ def test_delete_asset_empty(client):
     response = client.delete(f"/assets/999")
     assert response.status_code == 404
     assert response.json() == {"detail": "asset not found"}
+
+def test_check_health_database_error(client,monkeypatch):
+    def fail_check_database(connection):
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    monkeypatch.setattr(app_model.db, 'check_database', fail_check_database)
+    response = client.get("/health")
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Database unavailable"}
+
+def test_check_health_unexist_connection(client,monkeypatch):
+    monkeypatch.setattr(app_model, 'db_path',"/missing/test.db" )
+    response = client.get("/health")
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Database unavailable"}
+
+
+
+
+
 
 
 

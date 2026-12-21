@@ -155,3 +155,13 @@ def test_update_asset(tmp_path):
  'os': 'linux'}
     finally:
         connection.close()
+
+def test_check_database(tmp_path):
+    test_path = tmp_path / 'test.db'
+    connection = db.connect(test_path)
+    try:
+        db.initialize_db(connection)
+        result = db.check_database(connection)
+        assert result is True
+    finally:
+        connection.close()

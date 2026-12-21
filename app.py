@@ -1,3 +1,4 @@
+import sqlite3
 from ipaddress import IPv4Address
 from typing import Literal
 from contextlib import asynccontextmanager
@@ -28,15 +29,29 @@ app = FastAPI(
 # setup_connection.close()
 # #打开一个临时的assets链接，然后确保assets存在然后在关闭，如果数据库中的assets表不存在那么就会先创建在关闭
 async def get_connection():
-    connection = db.connect(db_path)
+    try:
+        connection = db.connect(db_path)
+    except sqlite3.OperationalError as e:
+        raise HTTPException(status_code=503, detail="Database unavailable") from e
+
     try:
         yield connection
     finally:
         connection.close()
 
+
+
+
 @app.get("/health")
-async def health():
+async def health(connection = Depends(get_connection)):
+    try:
+         result = db.check_database(connection)
+    except sqlite3.Error as e:
+        raise HTTPException(status_code=503, detail="Database unavailable") from e
+    if not result:
+        raise HTTPException(status_code=503, detail="Database unavailable")
     return {"status": "ok"}
+
 #定义一个fastapi路由函数
 
 class AssetCreate(BaseModel): #其中asset是自己定义的，basemodel是有pydantic自带的，这里自己定义的asset继承了basemodel
