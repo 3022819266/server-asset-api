@@ -1,5 +1,3 @@
-from string import whitespace
-
 import httpx2
 import inspector
 import asyncio
@@ -39,12 +37,12 @@ def test_inspector_timeout():
 
 def test_inspector_request_failed():
     def handel(request):
-        raise httpx2.RequestError("request failed")
+        raise httpx2.RequestError("connection_refused")
     async def run_test():
         transport = httpx2.MockTransport(handel)
         async with httpx2.AsyncClient(transport=transport) as client:
             return await inspector.inspect_target("http://127.0.0.1", client)
     result = asyncio.run(run_test())
     assert result.status_code is None
-    assert result.error == "request failed"
+    assert result.error == "request_failed"
     assert result.elapsed_ms >= 0

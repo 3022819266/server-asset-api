@@ -1,7 +1,11 @@
+import sqlite3
 import pytest
 from fastapi.testclient import TestClient
 import app as app_model
 from fastapi import HTTPException
+
+import inspector
+
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
@@ -103,7 +107,7 @@ def test_delete_asset_empty(client):
 
 def test_check_health_database_error(client,monkeypatch):
     def fail_check_database(connection):
-        raise HTTPException(status_code=503, detail="Database unavailable")
+        raise sqlite3.Error("boom")
     monkeypatch.setattr(app_model.db, 'check_database', fail_check_database)
     response = client.get("/health")
     assert response.status_code == 503
@@ -115,11 +119,46 @@ def test_check_health_unexist_connection(client,monkeypatch):
     assert response.status_code == 503
     assert response.json() == {"detail": "Database unavailable"}
 
+def test_check_health_depend(client,monkeypatch):
+    def failed_connect(*args, **kwargs):
+        raise sqlite3.Error("boom")
+    monkeypatch.setattr(app_model.db, 'connect', failed_connect)
+    response = client.get("/health")
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Database unavailable"}
 
+def test_inspect_unexist_asset(client,monkeypatch):
+    called = False
+    async def fake_asset(url,client):
+        nonlocal called
+        called = True
+        return inspector.InspectorResult(
+            status_code=204,
+            elapsed_ms=1,
+            error=None,
+        )
+    #上面这一部分是在用构造一个异步函数替换inspector里面的inspect_target，其中called是一个开关的作用，如果构造的模型
+    #可以被正确响应，那么最后的called就是True,不能那么called还是保持False所以这个可以正确的验证巡检不存在的资产
+    monkeypatch.setattr(app_model.inspector, 'inspect_target', fake_asset)
+    response = client.post("/assets/999/inspect")
+    assert response.status_code == 404
+    assert response.json() == {"detail": "asset not found"}
+    assert called is False
 
-
-
-
-
-
+def test_inspect_asset(client,monkeypatch):
+    created = client.post("/assets/",json = {"hostname": "web-01","ip":"192.168.10.1","os": "Ubuntu 22.04"}).json()
+    seen = {}
+    async def fake_asset(url,client):
+        seen["url"] = url
+        seen["client"] = client
+        return inspector.InspectorResult(
+            status_code=204,
+            elapsed_ms=1,
+            error=None,
+        )
+    monkeypatch.setattr(app_model.inspector, 'inspect_target', fake_asset)
+    response = client.post(f"/assets/{created["id"]}/inspect")
+    assert response.status_code == 200
+    assert response.json() == {'elapsed_ms': 1.0, 'error': None, 'status_code': 204}
+    assert seen["url"] == 'http://192.168.10.1'
 

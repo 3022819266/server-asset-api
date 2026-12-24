@@ -2,11 +2,14 @@ import sqlite3
 from ipaddress import IPv4Address
 from typing import Literal
 from contextlib import asynccontextmanager
+import httpx2
 from fastapi import FastAPI,HTTPException,Depends
 from pydantic import BaseModel, Field
 import os
 from pathlib import Path
 import db
+import inspector
+
 db_path = Path(os.getenv("ASSETS_DB_PATH", db.default_db_path))
 
 @asynccontextmanager
@@ -17,6 +20,7 @@ async def lifespan(app: FastAPI):
     finally:
         connection.close()
     yield
+#这是在数据库连接开始前的初始化
 
 app = FastAPI(
     title="Server Asset API",
@@ -31,13 +35,14 @@ app = FastAPI(
 async def get_connection():
     try:
         connection = db.connect(db_path)
-    except sqlite3.OperationalError as e:
+    except sqlite3.Error as e:
         raise HTTPException(status_code=503, detail="Database unavailable") from e
 
     try:
         yield connection
     finally:
         connection.close()
+#这一步是让每个需要数据库连接的路由通过他来获取连接，他是每个路由的依赖
 
 
 
@@ -52,7 +57,7 @@ async def health(connection = Depends(get_connection)):
         raise HTTPException(status_code=503, detail="Database unavailable")
     return {"status": "ok"}
 
-#定义一个fastapi路由函数
+#定义一个fastapi路由函数，用来检测数据库的状态
 
 class AssetCreate(BaseModel): #其中asset是自己定义的，basemodel是有pydantic自带的，这里自己定义的asset继承了basemodel
     hostname: str = Field(min_length=1, max_length=100)
@@ -71,7 +76,9 @@ class AssetResponse(AssetCreate):
     id:int
 
 
-@app.post("/assets",response_model=AssetResponse, status_code=201) #其中response_model起到限制作用,status_code规定成功后的相应代码
+@app.post("/assets",response_model=AssetResponse, status_code=201) #其中response_model起到限制作用,它规定最后返回的结果是怎么样的
+#并且检验对应模型的字段
+# status_code规定成功后的相应代码
 async def create_asset(asset: AssetCreate ,connection=Depends(get_connection)):
     payload = asset.model_dump(mode = "json")
     asset_id = db.insert_asset(
@@ -82,12 +89,15 @@ async def create_asset(asset: AssetCreate ,connection=Depends(get_connection)):
             payload["environment"],
         )
     return db.fetch_asset(connection,asset_id)
+#这一步是在当出发了FASTAPI的post方法中的对应路由时，生成一个id并且与原本的请求字段中的hostname ip os environment相互组合z
+#最后由assetresponse这个模型返回最后的对应结果
 
 
 
 @app.get("/assets",response_model=list[AssetResponse],)
 async def list_assets(connection = Depends(get_connection)):
     return db.fetch_assets(connection)
+#当触发这个路由后会列出所有的asset
 
 @app.get("/assets/{asset_id}",response_model=AssetResponse)
 async def get_asset(asset_id:int,connection = Depends(get_connection)):
@@ -95,6 +105,7 @@ async def get_asset(asset_id:int,connection = Depends(get_connection)):
         if asset is None:
             raise HTTPException(status_code=404,detail="asset not found")
         return asset
+#触发这个路由会返回目标asset_id的asset
 
 
 class AssetUpdate(BaseModel):
@@ -102,28 +113,19 @@ class AssetUpdate(BaseModel):
     ip: IPv4Address|None=None
     os: str|None = Field(default=None,min_length=1,max_length=100)
     environment: Literal["dev","prod","test"] |None = None
+#定义更新模型
 
 @app.patch("/assets/{asset_id}",response_model=AssetResponse)
 async def update_asset(asset_id:int,update:AssetUpdate ,connection=Depends(get_connection)):
     updates = update.model_dump(exclude_none=True,exclude_unset=True,mode="json")
+    #这一步保留用户跟新的内容并且去除跟新内容为none的部分
     updated_asset = db.update_asset(connection,asset_id,updates)
+    #这一步是在真正的更新新内容
     if updated_asset is None:
         raise HTTPException(status_code=404,detail="asset not found")
     return updated_asset
+#当触发这个路由后会更新对应的asset
 
-
-    # for i,asset in enumerate(assets):
-    #     if asset.id == asset_id:
-    #         update_asset = update.model_dump( #这个写法是自带的
-    #             exclude_unset=True, #这一条只保留用户更新的信息
-    #             exclude_none=True, #这一条排除值为None的字段
-    #         )
-    #         updated_asset = asset.model_copy(
-    #             update = update_asset,
-    #         ) #这里先更新对饮的信息
-    #         assets[i] = updated_asset #然后把原本的数据换成更新后的数据
-    #         return updated_asset
-    # raise HTTPException(status_code=404, detail="asset not found")
 
 @app.delete("/assets/{asset_id}",status_code=204)
 async def delete_asset(asset_id:int,connection=Depends(get_connection)):
@@ -131,6 +133,16 @@ async def delete_asset(asset_id:int,connection=Depends(get_connection)):
       if not deleted :
           raise HTTPException(status_code=404,detail="asset not found")
       return None
+#触发这个路由后删除对应的asset
 
+@app.post("/assets/{asset_id}/inspect",response_model=inspector.InspectorResult)
+async def inspect_asset(asset_id:int,connection=Depends(get_connection)):
+    asset = db.fetch_asset(connection,asset_id)
+    if asset is None:
+        raise HTTPException(status_code=404,detail="asset not found")
+    target_url = f"http://{asset["ip"]}"
+    async with httpx2.AsyncClient(timeout=5.0) as client:
+        return await inspector.inspect_target(target_url,client)
+#触发这个路由后他会检查目标的http请求并且构造一个url最后由inspector里面的inspectorResult模型返回最后结果
 
 

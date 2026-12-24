@@ -1,4 +1,3 @@
-from importlib.metadata import always_iterable
 from typing import Literal
 import httpx2
 from time import perf_counter
@@ -8,7 +7,7 @@ from pydantic import BaseModel
 class InspectorResult(BaseModel):
     status_code :int|None=None
     elapsed_ms :float
-    error : Literal['timeout','request failed'] | None=None
+    error : Literal['timeout','request_failed'] | None=None
     #定义检测的响应模型
 
 async def inspect_target(url,client: httpx2.AsyncClient):
@@ -21,7 +20,7 @@ async def inspect_target(url,client: httpx2.AsyncClient):
         err = 'timeout'
         status_code = None
     except httpx2.RequestError:
-        err = 'request failed'
+        err = 'request_failed'
         status_code = None
     elapsed_ms = (perf_counter() - start_time) * 1000
     return InspectorResult(status_code=status_code, elapsed_ms=elapsed_ms, error=err)
