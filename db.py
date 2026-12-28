@@ -5,6 +5,7 @@ default_db_path = Path(__file__).parent / "assets.db"
 def connect(default_path = default_db_path):
     connection = sqlite3.connect(default_path)
     connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys = ON")
     return connection
 
 def initialize_db(connection):
@@ -18,6 +19,17 @@ def initialize_db(connection):
     check (length(trim(os))>0),
     environment text not null
     check (environment in ('dev','prod','test')));""")
+    connection.execute("""
+    create table if not exists inspection_results(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    assets_id integer not null references assets(id) on delete cascade,
+    status_code integer,
+    elapsed_ms real not null
+    check (elapsed_ms >= 0),
+    error text
+    check(error is null or error in ('timeout','request_failed')),
+    checked_at text not null
+    default current_timestamp) ;""")
     connection.commit()
 
 def insert_asset(connection,hostname,ip,os,environment):
@@ -25,6 +37,15 @@ def insert_asset(connection,hostname,ip,os,environment):
     insert into assets
     (hostname,ip,os,environment)
     values (?,?,?,?)""",(hostname,ip,os,environment))
+    connection.commit()
+    return cursor.lastrowid
+
+def insert_inspection_result(connection,asset_id,status_code,elapsed_ms,error,):
+    cursor = connection.execute("""
+    insert into inspection_results
+    (assets_id, status_code, elapsed_ms, error)
+    values (?,?,?,?)
+    """,(asset_id, status_code, elapsed_ms, error))
     connection.commit()
     return cursor.lastrowid
 
@@ -42,6 +63,23 @@ def fetch_assets(connection):
     for row in rows:
         assets.append(dict(row))
     return assets
+
+def fetch_inspection_result(connection,inspection_result_id):
+    row = connection.execute("""
+    select id,assets_id as asset_id,status_code,elapsed_ms,error,checked_at from inspection_results where id = ?""",
+                             (inspection_result_id,)).fetchone()
+    if row is None:
+        return None
+    return dict(row)
+
+def fetch_inspection_results(connection,asset_id):
+    rows = connection.execute("""
+    select id,assets_id as asset_id,status_code,elapsed_ms,error,checked_at from inspection_results where assets_id = ? order by id desc""",
+                              (asset_id,)).fetchall()
+    inspection_results = []
+    for row in rows:
+        inspection_results.append(dict(row))
+    return inspection_results
 
 def delete_asset(connection,asset_id):
     cursor = connection.execute("""
