@@ -9,7 +9,7 @@ import inspector
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     db_path = tmp_path / 'test.db'
-    monkeypatch.setattr(app_model, 'db_path', db_path) #临时把原本app里面的db_path替换成这里的db_path
+    monkeypatch.setattr(app_model.dependencies, "db_path", db_path)
     with TestClient(app_model.app) as client:
         yield client
 
@@ -110,7 +110,11 @@ def test_check_health_database_error(client,monkeypatch):
     assert response.json() == {"detail": "Database unavailable"}
 
 def test_check_health_unexist_connection(client,monkeypatch):
-    monkeypatch.setattr(app_model, 'db_path',"/missing/test.db" )
+    monkeypatch.setattr(
+        app_model.dependencies,
+        "db_path",
+        "/missing/test.db",
+    )
     response = client.get("/health")
     assert response.status_code == 503
     assert response.json() == {"detail": "Database unavailable"}
@@ -135,7 +139,7 @@ def test_inspect_unexist_asset(client,monkeypatch):
         )
     #上面这一部分是在用构造一个异步函数替换inspector里面的inspect_target，其中called是一个开关的作用，如果构造的模型
     #可以被正确响应，那么最后的called就是True,不能那么called还是保持False所以这个可以正确的验证巡检不存在的资产
-    monkeypatch.setattr(app_model.inspector, 'inspect_target', fake_asset)
+    monkeypatch.setattr(inspector, 'inspect_target', fake_asset)
     response = client.post("/assets/999/inspect")
     assert response.status_code == 404
     assert response.json() == {"detail": "asset not found"}
@@ -152,7 +156,7 @@ def test_inspect_asset(client,monkeypatch):
             elapsed_ms=1,
             error=None,
         )
-    monkeypatch.setattr(app_model.inspector, 'inspect_target', fake_asset)
+    monkeypatch.setattr(inspector, 'inspect_target', fake_asset)
     response = client.post(f"/assets/{created["id"]}/inspect")
     body = response.json()
     assert response.status_code == 200
@@ -186,7 +190,7 @@ def test_inspect_failed(monkeypatch,error,client):
             elapsed_ms=500.0,
             error=error,
         )
-    monkeypatch.setattr(app_model.inspector, 'inspect_target', fake_asset)
+    monkeypatch.setattr(inspector, 'inspect_target', fake_asset)
     response = client.post(f"/assets/{created["id"]}/inspect")
     body = response.json()
     assert response.status_code == 200
@@ -226,7 +230,7 @@ def test_inspections_history(client,monkeypatch):
 
     async def fake_asset(url,client):
         return results.pop(0)
-    monkeypatch.setattr(app_model.inspector, 'inspect_target', fake_asset)
+    monkeypatch.setattr(inspector, 'inspect_target', fake_asset)
 
     a1 = client.post(f"/assets/{created1_first["id"]}/inspect")
     assert a1.status_code == 200
@@ -260,7 +264,7 @@ def test_delete_asset_cascades_inspections(client, monkeypatch, tmp_path):
             elapsed_ms=500.0,
             error=None,
         )
-    monkeypatch.setattr(app_model.inspector, 'inspect_target', fake_inspect)
+    monkeypatch.setattr(inspector, 'inspect_target', fake_inspect)
     inspect = client.post(f"/assets/{create_id}/inspect")
     inspected = inspect.json()
     inspect_id = inspected["id"]
