@@ -1,0 +1,28 @@
+[project]
+name = "server-asset-api"
+version = "1.0.0"
+description = "FastAPI service for managing server assets and inspection results"
+readme = "README.md"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = [
+    "--strict-markers",
+    "--cov=app",
+    "--cov=db",
+    "--cov=dependencies",
+    "--cov=inspector",
+    "--cov=routers",
+    "--cov=services",
+    "--cov=schemas",
+    "--cov-report=term-missing",
+    "--cov-fail-under=60",
+]
+
+[tool.coverage.run]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
