@@ -64,6 +64,45 @@ python -m venv .venv
 - ReDoc：<http://127.0.0.1:8000/redoc>
 - OpenAPI JSON：<http://127.0.0.1:8000/openapi.json>
 
+## Docker 启动
+
+在已安装并启动 Docker Engine 的 Linux 环境中，于项目根目录执行：
+
+```bash
+docker build -t server-asset-api:latest .
+docker run --rm -p 8000:8000 --name server-asset-api server-asset-api:latest
+```
+
+容器内服务监听 `0.0.0.0:8000`，默认将 SQLite 数据库保存在 `/data/assets.db`。验证服务：
+
+```bash
+curl http://127.0.0.1:8000/health
+curl -X POST http://127.0.0.1:8000/assets \
+  -H "Content-Type: application/json" \
+  -d '{"hostname":"web-01","ip":"127.0.0.1","os":"Ubuntu 22.04"}'
+curl http://127.0.0.1:8000/assets
+```
+
+需要保留容器重建后的数据时，挂载命名卷：
+
+```bash
+docker run -d \
+  --name server-asset-api \
+  -p 8000:8000 \
+  -v server-asset-data:/data \
+  server-asset-api:latest
+```
+
+也可以在启动容器时覆盖数据库路径：
+
+```bash
+docker run --rm -p 8000:8000 \
+  -e ASSETS_DB_PATH=/data/custom.db \
+  server-asset-api:latest
+```
+
+`.dockerignore` 会排除虚拟环境、Git 数据、缓存、本地数据库和测试文件，避免把开发环境打进镜像。
+
 ## 环境变量
 
 | 变量名 | 是否必需 | 说明 | 默认值 |

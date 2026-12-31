@@ -1,0 +1,11 @@
+.git/
+.github/
+.idea/
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+*.db
+.coverage
+.coverage.*
+tests/
